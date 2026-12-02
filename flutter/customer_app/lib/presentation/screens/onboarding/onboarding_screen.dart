@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/constants/app_constants.dart';
 import '../auth/login_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -12,48 +11,6 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  final PageController _pageController = PageController();
-  int _currentPage = 0;
-
-  final List<OnboardingPage> _pages = [
-    OnboardingPage(
-      image: Icons.location_on,
-      title: 'Move People. Deliver Joy.',
-      subtitle: 'Request a ride, hop in, and go anywhere you want in the city at an affordable price.',
-      backgroundColor: AppColors.backgroundDark,
-      accentColor: AppColors.primaryBlue,
-    ),
-    OnboardingPage(
-      image: Icons.delivery_dining,
-      title: 'Fast & Reliable Delivery',
-      subtitle: 'Send packages, documents, and food across the city with our trusted courier network.',
-      backgroundColor: AppColors.backgroundCard,
-      accentColor: AppColors.success,
-    ),
-    OnboardingPage(
-      image: Icons.payment,
-      title: 'Secure Payments',
-      subtitle: 'Multiple payment options including wallet, cards, and cash. Your money is always safe with us.',
-      backgroundColor: AppColors.backgroundDark,
-      accentColor: AppColors.warning,
-    ),
-  ];
-
-  void _nextPage() {
-    if (_currentPage < _pages.length - 1) {
-      _pageController.nextPage(
-        duration: AppConstants.mediumAnimation,
-        curve: Curves.easeInOut,
-      );
-    } else {
-      _navigateToLogin();
-    }
-  }
-
-  void _skipToLogin() {
-    _navigateToLogin();
-  }
-
   void _navigateToLogin() {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
@@ -79,220 +36,157 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Column(
+      body: Container(
+        // Gradient background (will show if image is not available)
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF1A1F3A),
+              Color(0xFF0A0E27),
+            ],
+          ),
+        ),
+        child: Stack(
           children: [
-            // Skip button
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Screen ${_currentPage + 1}',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _skipToLogin,
-                    child: Text(
-                      _currentPage == _pages.length - 1 ? '' : 'Skip',
-                      style: const TextStyle(
-                        color: AppColors.primaryBlue,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
+            // Background image
+            Positioned.fill(
+              child: Image.asset(
+                'assets/images/onboarding_bg.jpg',
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => const SizedBox(),
               ),
             ),
-
-            // Page view
-            Expanded(
-              child: PageView.builder(
-                controller: _pageController,
-                onPageChanged: (index) {
-                  setState(() {
-                    _currentPage = index;
-                  });
-                },
-                itemCount: _pages.length,
-                itemBuilder: (context, index) {
-                  final page = _pages[index];
-                  return AnimatedContainer(
-                    duration: AppConstants.mediumAnimation,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          page.backgroundColor,
-                          page.backgroundColor.withValues(alpha: 0.8),
-                        ],
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          // Illustration
-                          Container(
-                            width: 200,
-                            height: 200,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                colors: [
-                                  page.accentColor.withValues(alpha: 0.2),
-                                  page.accentColor.withValues(alpha: 0.1),
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                            ),
-                            child: Icon(
-                              page.image,
-                              size: 80,
-                              color: page.accentColor,
-                            ),
-                          )
-                              .animate()
-                              .scale(
-                                duration: 600.ms,
-                                curve: Curves.elasticOut,
-                              )
-                              .fadeIn(duration: 400.ms),
-
-                          const SizedBox(height: 48),
-
-                          // Title
-                          Text(
-                            page.title,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
-                              height: 1.2,
-                            ),
-                          )
-                              .animate()
-                              .fadeIn(
-                                delay: 200.ms,
-                                duration: 600.ms,
-                              )
-                              .slideY(
-                                begin: 0.3,
-                                end: 0,
-                                duration: 600.ms,
-                              ),
-
-                          const SizedBox(height: 16),
-
-                          // Subtitle
-                          Text(
-                            page.subtitle,
-                            textAlign: TextAlign.center,
+            
+            // Dark overlay
+            Positioned.fill(
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.4),
+                      Colors.black.withValues(alpha: 0.8),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            
+            // Content
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Skip button
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: _navigateToLogin,
+                          child: const Text(
+                            'Skip',
                             style: TextStyle(
+                              color: Colors.white,
                               fontSize: 16,
-                              color: AppColors.textSecondary,
-                              height: 1.5,
+                              fontWeight: FontWeight.w500,
                             ),
-                          )
-                              .animate()
-                              .fadeIn(
-                                delay: 400.ms,
-                                duration: 600.ms,
-                              )
-                              .slideY(
-                                begin: 0.2,
-                                end: 0,
-                                duration: 600.ms,
-                              ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            // Bottom section
-            Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  // Page indicator
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(
-                      _pages.length,
-                      (index) => AnimatedContainer(
-                        duration: AppConstants.mediumAnimation,
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: _currentPage == index ? 24 : 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: _currentPage == index
-                              ? AppColors.primaryBlue
-                              : AppColors.textSecondary.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(4),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  ),
 
-                  const SizedBox(height: 32),
+                    const Spacer(),
 
-                  // Continue button
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _nextPage,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryBlue,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        elevation: 2,
-                      ),
-                      child: Text(
-                        _currentPage == _pages.length - 1 
-                            ? 'Get Started' 
-                            : 'Continue',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                    // Main content
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Small service indicators (non-interactive badges)
+                        Row(
+                          children: [
+                            _buildServiceBadge('Ride', const Color(0xFF2E7AF5)),
+                            const SizedBox(width: 8),
+                            _buildServiceBadge('Pod', const Color(0xFF00D4AA)),
+                            const SizedBox(width: 8),
+                            _buildServiceBadge('Deliver', const Color(0xFFFF6B35)),
+                          ],
+                        )
+                            .animate()
+                            .fadeIn(duration: 600.ms)
+                            .slideX(begin: -0.3, end: 0, duration: 600.ms),
+
+                        const SizedBox(height: 24),
+
+                        // Title
+                        const Text(
+                          'Move People.\nDeliver Anything.',
+                          style: TextStyle(
+                            fontSize: 42,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                            height: 1.2,
+                            letterSpacing: -0.5,
+                          ),
+                        )
+                            .animate()
+                            .fadeIn(delay: 200.ms, duration: 800.ms)
+                            .slideY(begin: 0.3, end: 0, duration: 800.ms),
+
+                        const SizedBox(height: 16),
+
+                        // Subtitle
+                        Text(
+                          'Book rides, pool with others, or send packages across Nigeria — all in one app.',
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: Colors.white.withValues(alpha: 0.8),
+                            height: 1.5,
+                          ),
+                        )
+                            .animate()
+                            .fadeIn(delay: 400.ms, duration: 800.ms)
+                            .slideY(begin: 0.2, end: 0, duration: 800.ms),
+                      ],
                     ),
-                  ),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 48),
 
-                  // Terms and privacy
-                  if (_currentPage == _pages.length - 1)
-                    Text(
-                      'By continuing, you agree to our Terms of Service and Privacy Policy',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textTertiary,
+                    // Next button
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: _navigateToLogin,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryBlue,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 18),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: const Text(
+                          'Next',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
                       ),
                     )
                         .animate()
-                        .fadeIn(
-                          delay: 600.ms,
-                          duration: 400.ms,
-                        ),
-                ],
+                        .fadeIn(delay: 600.ms, duration: 600.ms)
+                        .slideY(begin: 0.3, end: 0, duration: 600.ms),
+
+                    const SizedBox(height: 32),
+                  ],
+                ),
               ),
             ),
           ],
@@ -300,20 +194,40 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
   }
-}
 
-class OnboardingPage {
-  final IconData image;
-  final String title;
-  final String subtitle;
-  final Color backgroundColor;
-  final Color accentColor;
-
-  const OnboardingPage({
-    required this.image,
-    required this.title,
-    required this.subtitle,
-    required this.backgroundColor,
-    required this.accentColor,
-  });
+  Widget _buildServiceBadge(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: color.withValues(alpha: 0.4),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.9),
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

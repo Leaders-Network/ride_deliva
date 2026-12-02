@@ -45,7 +45,7 @@ class WalletBalanceCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    '₦25,450.00',
+                    '₦45,230.00',
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,

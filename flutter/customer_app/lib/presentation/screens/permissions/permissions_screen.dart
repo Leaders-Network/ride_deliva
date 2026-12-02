@@ -14,97 +14,106 @@ class PermissionsScreen extends StatefulWidget {
 }
 
 class _PermissionsScreenState extends State<PermissionsScreen> {
-  int _currentPermissionIndex = 0;
   bool _isLoading = false;
+  
+  // Track permission states
+  bool _locationEnabled = false;
+  bool _notificationsEnabled = false;
+  bool _cameraEnabled = false;
 
   final List<PermissionInfo> _permissions = [
     PermissionInfo(
       type: PermissionType.location,
       icon: Icons.location_on_outlined,
-      title: 'Enable Location Access',
-      description:
-          'Ride Deliva uses your location to search you with nearby drivers and provide accurate live tracking.',
-      benefits: [
-        'Find pickup locations',
-        'Get accurate live tracking',
-        'Discover nearby services',
-      ],
+      title: 'Location',
+      description: 'For pickup and delivery',
       permission: Permission.locationWhenInUse,
     ),
     PermissionInfo(
       type: PermissionType.notifications,
       icon: Icons.notifications_outlined,
-      title: 'Enable Notifications',
-      description:
-          'Get real-time updates about your rides, deliveries, and important account information.',
-      benefits: [
-        'Trip ride and delivery updates',
-        'Driver arrival notifications',
-        'Promotional offers',
-      ],
+      title: 'Notifications',
+      description: 'For ride and delivery updates',
       permission: Permission.notification,
     ),
     PermissionInfo(
       type: PermissionType.camera,
       icon: Icons.camera_alt_outlined,
-      title: 'Camera Access',
-      description:
-          'Use your camera for profile photos, delivery confirmations, and identity verification.',
-      benefits: [
-        'Set document and package photos',
-        'Update profile picture',
-        'Verify deliveries',
-      ],
+      title: 'Camera',
+      description: 'For document and package scanning',
       permission: Permission.camera,
     ),
   ];
 
-  PermissionInfo get _currentPermission =>
-      _permissions[_currentPermissionIndex];
+  @override
+  void initState() {
+    super.initState();
+    _checkPermissions();
+  }
 
-  Future<void> _requestPermission() async {
+  Future<void> _checkPermissions() async {
+    final locationStatus = await Permission.locationWhenInUse.status;
+    final notificationStatus = await Permission.notification.status;
+    final cameraStatus = await Permission.camera.status;
+
     setState(() {
-      _isLoading = true;
+      _locationEnabled = locationStatus.isGranted;
+      _notificationsEnabled = notificationStatus.isGranted;
+      _cameraEnabled = cameraStatus.isGranted;
     });
+  }
 
-    try {
-      final permission = _currentPermission.permission;
-      final status = await permission.request();
+  Future<void> _requestPermission(PermissionType type) async {
+    PermissionStatus status;
 
-      if (status.isGranted) {
-        _moveToNextPermission();
-      } else if (status.isDenied) {
-        _showPermissionDialog();
-      } else if (status.isPermanentlyDenied) {
-        _showSettingsDialog();
-      }
-    } catch (e) {
-      _showErrorSnackBar('Failed to request permission. Please try again.');
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+    switch (type) {
+      case PermissionType.location:
+        status = await Permission.locationWhenInUse.request();
+        setState(() => _locationEnabled = status.isGranted);
+        break;
+      case PermissionType.notifications:
+        status = await Permission.notification.request();
+        setState(() => _notificationsEnabled = status.isGranted);
+        break;
+      case PermissionType.camera:
+        status = await Permission.camera.request();
+        setState(() => _cameraEnabled = status.isGranted);
+        break;
+    }
+
+    if (status.isPermanentlyDenied) {
+      _showSettingsDialog(type);
     }
   }
 
-  void _moveToNextPermission() {
-    if (_currentPermissionIndex < _permissions.length - 1) {
-      setState(() {
-        _currentPermissionIndex++;
-      });
-    } else {
-      _navigateToHome();
-    }
-  }
-
-  void _skipPermission() {
-    _moveToNextPermission();
-  }
-
-  void _skipAll() {
-    _navigateToHome();
+  void _showSettingsDialog(PermissionType type) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1F3A),
+        title: const Text(
+          'Permission Required',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Text(
+          'This permission has been permanently denied. Please enable it in app settings.',
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.8)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              openAppSettings();
+            },
+            child: const Text('Open Settings'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _navigateToHome() {
@@ -132,102 +141,36 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
     );
   }
 
-  void _showPermissionDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Permission Required'),
-        content: Text(
-          'This permission is important for the best experience. You can enable it in settings later.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _skipPermission();
-            },
-            child: const Text('Skip'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _requestPermission();
-            },
-            child: const Text('Try Again'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showSettingsDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Permission Denied'),
-        content: const Text(
-          'This permission has been permanently denied. Please enable it in app settings for the best experience.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _skipPermission();
-            },
-            child: const Text('Skip'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              openAppSettings();
-            },
-            child: const Text('Open Settings'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showErrorSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
-    );
+  bool _isPermissionEnabled(PermissionType type) {
+    switch (type) {
+      case PermissionType.location:
+        return _locationEnabled;
+      case PermissionType.notifications:
+        return _notificationsEnabled;
+      case PermissionType.camera:
+        return _cameraEnabled;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.backgroundDark, AppColors.backgroundCard],
-          ),
-        ),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                // Header with skip all button
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      backgroundColor: const Color(0xFF0A0E27),
+      body: SafeArea(
+        child: Column(
+          children: [
+              // Skip button
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Text(
-                      'Screen ${_currentPermissionIndex + 3}',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
                     TextButton(
-                      onPressed: _skipAll,
-                      child: const Text(
+                      onPressed: _navigateToHome,
+                      child: Text(
                         'Not Now',
                         style: TextStyle(
-                          color: AppColors.textSecondary,
+                          color: Colors.white.withValues(alpha: 0.6),
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
                         ),
@@ -235,33 +178,24 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                     ),
                   ],
                 ),
+              ),
 
-                const SizedBox(height: 32),
-
-                // Progress indicator
-                LinearProgressIndicator(
-                  value: (_currentPermissionIndex + 1) / _permissions.length,
-                  backgroundColor: AppColors.border,
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    AppColors.primaryBlue,
-                  ),
-                ).animate().fadeIn(duration: 400.ms),
-
-                const Spacer(),
-
-                // Permission content
-                Column(
+            // Scrollable content
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
                   children: [
                     // Icon
                     Container(
-                          width: 120,
-                          height: 120,
+                          width: 80,
+                          height: 80,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: LinearGradient(
                               colors: [
+                                AppColors.primaryBlue.withValues(alpha: 0.2),
                                 AppColors.primaryBlue.withValues(alpha: 0.1),
-                                AppColors.primaryBlue.withValues(alpha: 0.05),
                               ],
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
@@ -271,175 +205,205 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                               width: 2,
                             ),
                           ),
-                          child: Icon(
-                            _currentPermission.icon,
-                            size: 60,
+                          child: const Icon(
+                            Icons.location_on_rounded,
+                            size: 40,
                             color: AppColors.primaryBlue,
                           ),
                         )
                         .animate()
-                        .scale(duration: 600.ms, curve: Curves.elasticOut)
-                        .then()
-                        .shimmer(
-                          duration: 2000.ms,
-                          color: AppColors.primaryBlue.withValues(alpha: 0.1),
-                        ),
+                        .scale(duration: 600.ms, curve: Curves.elasticOut),
 
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 24),
 
                     // Title
-                    Text(
-                          _currentPermission.title,
+                    const Text(
+                          'Enable Location Access',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 28,
+                          style: TextStyle(
+                            fontSize: 24,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
+                            color: Colors.white,
+                            letterSpacing: -0.5,
                           ),
                         )
                         .animate()
-                        .fadeIn(delay: 200.ms, duration: 600.ms)
-                        .slideY(begin: 0.3, end: 0),
+                        .fadeIn(delay: 200.ms, duration: 600.ms),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
 
                     // Description
                     Text(
-                          _currentPermission.description,
+                          'Ride Deliva uses your location to search you with nearby drivers and provide accurate live tracking.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 16,
-                            color: AppColors.textSecondary,
+                            fontSize: 14,
+                            color: Colors.white.withValues(alpha: 0.6),
                             height: 1.5,
                           ),
                         )
                         .animate()
-                        .fadeIn(delay: 400.ms, duration: 600.ms)
-                        .slideY(begin: 0.2, end: 0),
+                        .fadeIn(delay: 400.ms, duration: 600.ms),
 
                     const SizedBox(height: 32),
 
-                    // Benefits list
-                    Column(
-                      children: _currentPermission.benefits
-                          .asMap()
-                          .entries
-                          .map((entry) {
-                            final benefit = entry.value;
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Row(
+                    // Permissions list
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.05),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1),
+                          width: 1,
+                        ),
+                      ),
+                      child: Column(
+                        children: _permissions
+                            .asMap()
+                            .entries
+                            .map((entry) {
+                              final index = entry.key;
+                              final permission = entry.value;
+                              final isEnabled = _isPermissionEnabled(permission.type);
+                              
+                              return Column(
                                 children: [
-                                  Container(
-                                    width: 24,
-                                    height: 24,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: AppColors.primaryBlue.withValues(
-                                        alpha: 0.1,
-                                      ),
-                                      border: Border.all(
-                                        color: AppColors.primaryBlue,
-                                        width: 1,
-                                      ),
-                                    ),
-                                    child: const Icon(
-                                      Icons.check,
-                                      size: 14,
-                                      color: AppColors.primaryBlue,
-                                    ),
+                                  _buildPermissionItem(
+                                    permission,
+                                    isEnabled,
                                   ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Text(
-                                      benefit,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        color: AppColors.textPrimary,
-                                        fontWeight: FontWeight.w500,
-                                      ),
+                                  if (index < _permissions.length - 1)
+                                    Divider(
+                                      color: Colors.white.withValues(alpha: 0.1),
+                                      height: 1,
+                                      indent: 64,
                                     ),
-                                  ),
                                 ],
-                              ),
-                            );
-                          })
-                          .toList()
-                          .animate(interval: 100.ms)
-                          .fadeIn(delay: 600.ms, duration: 400.ms)
-                          .slideX(begin: -0.2, end: 0),
-                    ),
+                              );
+                            })
+                            .toList(),
+                      ),
+                    )
+                        .animate()
+                        .fadeIn(delay: 600.ms, duration: 600.ms),
+
+                    const SizedBox(height: 24),
                   ],
                 ),
+              ),
+            ),
 
-                const Spacer(),
-
-                // Action buttons
-                Column(
-                      children: [
-                        // Allow button
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed: _isLoading ? null : _requestPermission,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primaryBlue,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              elevation: 2,
-                            ),
-                            child: _isLoading
-                                ? const SizedBox(
-                                    height: 20,
-                                    width: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        Colors.white,
-                                      ),
-                                    ),
-                                  )
-                                : const Text(
-                                    'Allow & Continue',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        // Skip button
-                        SizedBox(
-                          width: double.infinity,
-                          child: TextButton(
-                            onPressed: _skipPermission,
-                            child: const Text(
-                              'Not Now',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.textSecondary,
-                              ),
+            // Allow & Continue button (fixed at bottom)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0A0E27),
+                border: Border(
+                  top: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.05),
+                    width: 1,
+                  ),
+                ),
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _isLoading ? null : _navigateToHome,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: _isLoading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Colors.white,
                             ),
                           ),
+                        )
+                      : const Text(
+                          'Allow & Continue',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.5,
+                          ),
                         ),
-                      ],
-                    )
-                    .animate()
-                    .fadeIn(delay: 800.ms, duration: 600.ms)
-                    .slideY(begin: 0.3, end: 0),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-                const SizedBox(height: 16),
+  Widget _buildPermissionItem(PermissionInfo permission, bool isEnabled) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          // Icon
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.primaryBlue.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              permission.icon,
+              color: AppColors.primaryBlue,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          // Text
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  permission.title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  permission.description,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.white.withValues(alpha: 0.5),
+                  ),
+                ),
               ],
             ),
           ),
-        ),
+          // Toggle switch
+          Switch(
+            value: isEnabled,
+            onChanged: (value) {
+              if (value) {
+                _requestPermission(permission.type);
+              }
+            },
+            activeColor: AppColors.primaryBlue,
+            activeTrackColor: AppColors.primaryBlue.withValues(alpha: 0.3),
+            inactiveThumbColor: Colors.white.withValues(alpha: 0.3),
+            inactiveTrackColor: Colors.white.withValues(alpha: 0.1),
+          ),
+        ],
       ),
     );
   }
@@ -450,7 +414,6 @@ class PermissionInfo {
   final IconData icon;
   final String title;
   final String description;
-  final List<String> benefits;
   final Permission permission;
 
   const PermissionInfo({
@@ -458,7 +421,6 @@ class PermissionInfo {
     required this.icon,
     required this.title,
     required this.description,
-    required this.benefits,
     required this.permission,
   });
 }
