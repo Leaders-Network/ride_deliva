@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../screens/ride/ride_booking_screen.dart';
+import '../../../screens/ride/pickup_location_screen.dart';
 
 class QuickActionsGrid extends StatelessWidget {
   const QuickActionsGrid({super.key});
@@ -16,7 +16,7 @@ class QuickActionsGrid extends StatelessWidget {
         onTap: () {
           Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (context) => const RideBookingScreen(),
+              builder: (context) => const PickupLocationScreen(),
             ),
           );
         },

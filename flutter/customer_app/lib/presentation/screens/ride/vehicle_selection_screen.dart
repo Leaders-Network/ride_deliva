@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/models/location_data.dart';
-import 'ride_confirmation_screen.dart';
+import 'trip_details_screen.dart';
 
 class VehicleSelectionScreen extends StatefulWidget {
-  final LocationData pickupLocation;
-  final LocationData destinationLocation;
+  final String pickupLocation;
+  final String destination;
 
   const VehicleSelectionScreen({
     super.key,
     required this.pickupLocation,
-    required this.destinationLocation,
+    required this.destination,
   });
 
   @override
@@ -19,556 +18,467 @@ class VehicleSelectionScreen extends StatefulWidget {
 }
 
 class _VehicleSelectionScreenState extends State<VehicleSelectionScreen> {
-  VehicleType? _selectedVehicle;
-  bool _isLoading = false;
+  int _selectedVehicleIndex = 0;
 
-  final List<VehicleType> _vehicleTypes = [
-    VehicleType(
-      id: 'economy',
-      name: 'Deliva Economy',
-      description: 'Affordable rides with reliable cars',
+  final List<VehicleOption> _vehicles = [
+    VehicleOption(
+      name: 'Economy',
+      description: 'Affordable rides for daily commute',
       price: 2500,
-      estimatedTime: '3-5 mins',
-      capacity: '4 seats',
-      icon: '🚗',
-      features: ['Air Conditioning', 'Safe & Clean', 'Budget Friendly'],
+      eta: '3 mins',
+      capacity: 4,
+      icon: Icons.directions_car,
+      color: AppColors.primaryBlue,
     ),
-    VehicleType(
-      id: 'comfort',
-      name: 'Deliva Comfort',
-      description: 'More space and premium experience',
-      price: 3200,
-      estimatedTime: '2-4 mins',
-      capacity: '4 seats',
-      icon: '🚙',
-      features: ['Premium Cars', 'Extra Legroom', 'Professional Drivers'],
-      isPopular: true,
-    ),
-    VehicleType(
-      id: 'premium',
-      name: 'Deliva Premium',
-      description: 'Luxury vehicles for special occasions',
-      price: 4800,
-      estimatedTime: '5-8 mins',
-      capacity: '4 seats',
-      icon: '🚘',
-      features: ['Luxury Cars', 'Top-rated Drivers', 'Complimentary Water'],
-    ),
-    VehicleType(
-      id: 'xl',
-      name: 'Deliva XL',
-      description: 'Spacious rides for groups and families',
+    VehicleOption(
+      name: 'Comfort',
+      description: 'Premium rides with extra comfort',
       price: 4200,
-      estimatedTime: '4-7 mins',
-      capacity: '6-8 seats',
-      icon: '🚐',
-      features: ['Large Capacity', 'Extra Luggage Space', 'Family Friendly'],
+      eta: '5 mins',
+      capacity: 4,
+      icon: Icons.local_taxi,
+      color: AppColors.success,
+    ),
+    VehicleOption(
+      name: 'Car Pool',
+      description: 'Share ride, save money',
+      price: 1800,
+      eta: '8 mins',
+      capacity: 3,
+      icon: Icons.people,
+      color: AppColors.orange,
+    ),
+    VehicleOption(
+      name: 'Delivery Van',
+      description: 'For packages and large items',
+      price: 5500,
+      eta: '10 mins',
+      capacity: 2,
+      icon: Icons.local_shipping,
+      color: AppColors.purple,
     ),
   ];
-
-  void _selectVehicle(VehicleType vehicle) {
-    setState(() {
-      _selectedVehicle = vehicle;
-    });
-  }
-
-  void _confirmBooking() async {
-    if (_selectedVehicle == null) return;
-
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      // Simulate booking API call
-      await Future.delayed(const Duration(seconds: 2));
-
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => RideConfirmationScreen(
-              pickupLocation: widget.pickupLocation,
-              destinationLocation: widget.destinationLocation,
-              vehicleType: _selectedVehicle!,
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Booking failed. Please try again.'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.backgroundDark,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
-        ),
-        title: const Text(
-          'Choose Vehicle',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: Column(
-        children: [
-          // Route summary
-          Container(
-            margin: const EdgeInsets.all(16),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.backgroundCard,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              children: [
-                Column(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: AppColors.success,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    Container(width: 2, height: 20, color: AppColors.border),
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: AppColors.error,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ],
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Header
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.backgroundCard,
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(24),
+                  bottomRight: Radius.circular(24),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.1),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  // Top bar
+                  Row(
                     children: [
-                      Text(
-                        widget.pickupLocation.address,
-                        style: const TextStyle(
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(
+                          Icons.arrow_back,
                           color: AppColors.textPrimary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        widget.destinationLocation.address,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
+                      const Expanded(
+                        child: Text(
+                          'Select Vehicle',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
+                          ),
+                          textAlign: TextAlign.center,
                         ),
                       ),
+                      const SizedBox(width: 48),
                     ],
                   ),
-                ),
-                Column(
-                  children: [
-                    Text(
-                      '5.2 km',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                      ),
+
+                  const SizedBox(height: 16),
+
+                  // Route summary
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.backgroundSecondary,
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '12 mins',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ).animate().fadeIn(duration: 600.ms).slideY(begin: -0.3, end: 0),
-
-          // Vehicle options
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _vehicleTypes.length,
-              itemBuilder: (context, index) {
-                final vehicle = _vehicleTypes[index];
-                final isSelected = _selectedVehicle?.id == vehicle.id;
-
-                return Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: _VehicleCard(
-                        vehicle: vehicle,
-                        isSelected: isSelected,
-                        onTap: () => _selectVehicle(vehicle),
-                      ),
-                    )
-                    .animate(delay: (index * 100).ms)
-                    .fadeIn(duration: 600.ms)
-                    .slideX(begin: 0.3, end: 0);
-              },
-            ),
-          ),
-
-          // Bottom section
-          Container(
-                padding: const EdgeInsets.all(16),
-                decoration: const BoxDecoration(
-                  color: AppColors.backgroundCard,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(24),
-                    topRight: Radius.circular(24),
-                  ),
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Selected vehicle info
-                      if (_selectedVehicle != null) ...[
+                    child: Column(
+                      children: [
                         Row(
                           children: [
-                            Text(
-                              _selectedVehicle!.icon,
-                              style: const TextStyle(fontSize: 24),
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                color: AppColors.primaryBlue,
+                                shape: BoxShape.circle,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _selectedVehicle!.name,
-                                    style: const TextStyle(
-                                      color: AppColors.textPrimary,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Arrives in ${_selectedVehicle!.estimatedTime}',
-                                    style: TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Text(
-                              '₦${_selectedVehicle!.price.toStringAsFixed(0)}',
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
+                              child: Text(
+                                widget.pickupLocation,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textPrimary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
                         ),
-
-                        const SizedBox(height: 16),
-                      ],
-
-                      // Confirm booking button
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: _selectedVehicle != null && !_isLoading
-                              ? _confirmBooking
-                              : null,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryBlue,
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor:
-                                AppColors.backgroundSecondary,
-                            disabledForegroundColor: AppColors.textTertiary,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            elevation: _selectedVehicle != null ? 2 : 0,
+                        Padding(
+                          padding: const EdgeInsets.only(left: 3),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 2,
+                                height: 20,
+                                color: AppColors.border,
+                              ),
+                              const Expanded(child: SizedBox()),
+                            ],
                           ),
-                          child: _isLoading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      Colors.white,
-                                    ),
-                                  ),
-                                )
-                              : Text(
-                                  _selectedVehicle != null
-                                      ? 'Confirm Booking'
-                                      : 'Select a Vehicle',
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
                         ),
+                        Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: AppColors.error,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                widget.destination,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textPrimary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Distance and time
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildInfoChip(
+                        icon: Icons.route,
+                        label: '8.5 km',
+                      ),
+                      _buildInfoChip(
+                        icon: Icons.access_time,
+                        label: '18 mins',
                       ),
                     ],
                   ),
-                ),
-              )
-              .animate()
-              .fadeIn(delay: 600.ms, duration: 600.ms)
-              .slideY(begin: 1, end: 0),
-        ],
-      ),
-    );
-  }
-}
+                ],
+              ),
+            )
+                .animate()
+                .fadeIn(duration: 400.ms)
+                .slideY(begin: -0.3, end: 0),
 
-class _VehicleCard extends StatelessWidget {
-  final VehicleType vehicle;
-  final bool isSelected;
-  final VoidCallback onTap;
+            // Vehicle options
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _vehicles.length,
+                itemBuilder: (context, index) {
+                  return _buildVehicleCard(_vehicles[index], index);
+                },
+              ),
+            ),
 
-  const _VehicleCard({
-    required this.vehicle,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppColors.primaryBlue.withValues(alpha: 0.1)
-              : AppColors.backgroundCard,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? AppColors.primaryBlue : AppColors.border,
-            width: isSelected ? 2 : 1,
-          ),
-        ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                // Vehicle icon and popular badge
-                Stack(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.backgroundSecondary,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Center(
-                        child: Text(
-                          vehicle.icon,
-                          style: const TextStyle(fontSize: 24),
+            // Continue button
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.backgroundCard,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.1),
+                    blurRadius: 10,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => TripDetailsScreen(
+                          pickupLocation: widget.pickupLocation,
+                          destination: widget.destination,
+                          vehicle: _vehicles[_selectedVehicleIndex],
                         ),
                       ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 56),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    if (vehicle.isPopular)
-                      Positioned(
-                        top: -4,
-                        right: -4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryBlue,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text(
-                            'Popular',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 8,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-
-                const SizedBox(width: 12),
-
-                // Vehicle info
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    elevation: 0,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        vehicle.name,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
+                      const Text(
+                        'Continue',
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(width: 8),
                       Text(
-                        vehicle.description,
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12,
+                        '₦${_vehicles[_selectedVehicleIndex].price.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.schedule,
-                            size: 12,
-                            color: AppColors.textTertiary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            vehicle.estimatedTime,
-                            style: TextStyle(
-                              color: AppColors.textTertiary,
-                              fontSize: 12,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Icon(
-                            Icons.person,
-                            size: 12,
-                            color: AppColors.textTertiary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            vehicle.capacity,
-                            style: TextStyle(
-                              color: AppColors.textTertiary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
                       ),
                     ],
                   ),
                 ),
-
-                // Price
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '₦${vehicle.price.toStringAsFixed(0)}',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      'Total fare',
-                      style: TextStyle(
-                        color: AppColors.textTertiary,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-
-            if (isSelected) ...[
-              const SizedBox(height: 12),
-              const Divider(color: AppColors.border, height: 1),
-              const SizedBox(height: 12),
-
-              // Features
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: vehicle.features.map((feature) {
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryBlue.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      feature,
-                      style: TextStyle(
-                        color: AppColors.primaryBlue,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  );
-                }).toList(),
               ),
-            ],
+            )
+                .animate()
+                .fadeIn(delay: 600.ms, duration: 400.ms)
+                .slideY(begin: 1, end: 0),
           ],
         ),
       ),
     );
   }
+
+  Widget _buildInfoChip({required IconData icon, required String label}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.backgroundSecondary,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppColors.border,
+          width: 1,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 16,
+            color: AppColors.textSecondary,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVehicleCard(VehicleOption vehicle, int index) {
+    final isSelected = _selectedVehicleIndex == index;
+
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _selectedVehicleIndex = index;
+        });
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? vehicle.color.withValues(alpha: 0.1)
+              : AppColors.backgroundCard,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected ? vehicle.color : AppColors.border,
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            // Vehicle icon
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: vehicle.color.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                vehicle.icon,
+                color: vehicle.color,
+                size: 28,
+              ),
+            ),
+
+            const SizedBox(width: 16),
+
+            // Vehicle info
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        vehicle.name,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: isSelected
+                              ? vehicle.color
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '₦${vehicle.price.toStringAsFixed(0)}',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: isSelected
+                              ? vehicle.color
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    vehicle.description,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.access_time,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        vehicle.eta,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Icon(
+                        Icons.people,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${vehicle.capacity} seats',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            // Selection indicator
+            if (isSelected)
+              Container(
+                margin: const EdgeInsets.only(left: 8),
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: vehicle.color,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.check,
+                  color: Colors.white,
+                  size: 16,
+                ),
+              ),
+          ],
+        ),
+      ),
+    )
+        .animate()
+        .fadeIn(delay: (200 + index * 100).ms, duration: 400.ms)
+        .slideX(begin: 0.3, end: 0);
+  }
 }
 
-class VehicleType {
-  final String id;
+class VehicleOption {
   final String name;
   final String description;
   final double price;
-  final String estimatedTime;
-  final String capacity;
-  final String icon;
-  final List<String> features;
-  final bool isPopular;
+  final String eta;
+  final int capacity;
+  final IconData icon;
+  final Color color;
 
-  const VehicleType({
-    required this.id,
+  VehicleOption({
     required this.name,
     required this.description,
     required this.price,
-    required this.estimatedTime,
+    required this.eta,
     required this.capacity,
     required this.icon,
-    required this.features,
-    this.isPopular = false,
+    required this.color,
   });
 }

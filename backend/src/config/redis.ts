@@ -15,24 +15,28 @@ export const redisConfig = {
   commandTimeout: 5000,
 };
 
+const redisUrl = process.env.REDIS_URL;
+const createRedisClient = (options: Record<string, unknown> = {}): Redis => (
+  redisUrl
+    ? new Redis(redisUrl, { ...redisConfig, ...options })
+    : new Redis({ ...redisConfig, ...options })
+);
+
 // Main Redis client for general operations
-export const redis = new Redis({
-  ...redisConfig,
+export const redis = createRedisClient({
   keyPrefix: 'ride_deliva:',
 });
 
 // Separate Redis client for pub/sub operations
-export const redisPubSub = new Redis({
-  ...redisConfig,
+export const redisPubSub = createRedisClient({
   keyPrefix: 'ride_deliva:pubsub:',
 });
 
 // Separate Redis client for BullMQ job queue
-export const redisQueue = new Redis({
-  ...redisConfig,
-  keyPrefix: 'ride_deliva:queue:',
-  db: 1, // Use different database for queue operations
-});
+const { commandTimeout: _commandTimeout, maxRetriesPerRequest: _maxRetriesPerRequest, ...queueRedisConfig } = redisConfig;
+export const redisQueue = redisUrl
+  ? new Redis(redisUrl, { ...queueRedisConfig, db: 1, maxRetriesPerRequest: null })
+  : new Redis({ ...queueRedisConfig, db: 1, maxRetriesPerRequest: null });
 
 // Redis connection event handlers
 redis.on('connect', () => {
@@ -157,14 +161,22 @@ export const redisUtils = {
 
 // Redis connection test function
 export const testRedisConnection = async (): Promise<boolean> => {
-  try {
-    await redis.ping();
-    logger.info('Redis connection established successfully');
+  const clients = { app: redis, pubsub: redisPubSub, queue: redisQueue };
+  const results = await Promise.allSettled(Object.values(clients).map((c) => c.ping()));
+  const failed = Object.keys(clients)
+    .map((name, i) => ({ name, result: results[i] }))
+    .filter((r): r is { name: string; result: PromiseRejectedResult } => r.result.status === 'rejected');
+
+  if (failed.length === 0) {
+    logger.info('Redis application, pub/sub, and queue connections established successfully');
     return true;
-  } catch (error) {
-    logger.error('Failed to connect to Redis:', error);
-    return false;
   }
+  // Name the failing client(s): a bare "Command timed out" is impossible to act on.
+  for (const { name, result } of failed) {
+    const client = clients[name as keyof typeof clients];
+    logger.error(`Failed to connect to Redis (${name} client, status=${client.status}): ${result.reason?.message ?? result.reason}`);
+  }
+  return false;
 };
 
 // Redis health check function
@@ -175,7 +187,7 @@ export const checkRedisHealth = async (): Promise<{
 }> => {
   try {
     const start = Date.now();
-    await redis.ping();
+    await Promise.all([redis.ping(), redisPubSub.ping(), redisQueue.ping()]);
     const latency = Date.now() - start;
     
     return {
@@ -194,9 +206,9 @@ export const checkRedisHealth = async (): Promise<{
 export const closeRedisConnections = async (): Promise<void> => {
   try {
     await Promise.all([
-      redis.disconnect(),
-      redisPubSub.disconnect(),
-      redisQueue.disconnect(),
+      Promise.resolve(redis.disconnect()),
+      Promise.resolve(redisPubSub.disconnect()),
+      Promise.resolve(redisQueue.disconnect()),
     ]);
     logger.info('All Redis connections closed');
   } catch (error) {

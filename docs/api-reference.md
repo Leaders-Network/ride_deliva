@@ -1,5 +1,20 @@
 # Ride Deliva API Reference
 
+> **Status note (November 23, 2026):** this is the target API design. Only the endpoints below are implemented and mounted under `/api/v1`; everything else in this document (user, driver, order, payment, notification and location endpoints) is **planned**. The [Delivery Endpoints](#delivery-endpoints) and [Admin Endpoints](#admin-endpoints) sections document the implemented delivery and admin APIs.
+>
+> | Implemented | Endpoints |
+> | --- | --- |
+> | Auth | `POST /auth/register`, `/auth/login`, `/auth/send-code`, `/auth/verify-phone`, `/auth/refresh-token`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/logout`, `/auth/logout-all`, `/auth/change-password`; `GET /auth/check`, `/auth/profile`, `/auth/sessions`, `/auth/verify-session`; `PUT /auth/profile`; `DELETE /auth/sessions/:sessionId` |
+> | Socket management | `GET /socket/info`, `/socket/health`, `/socket/stats`, `/socket/connection/status`, `/socket/drivers/:driverId/location`, `/socket/drivers/connected`; `POST /socket/notifications/test`, `/socket/broadcast/role`, `/socket/rides/message` |
+> | Queue administration (admin) | `GET /queues/statistics`, `/queues/:queueName`, `/queues/:queueName/jobs/:jobId`; `POST /queues/:queueName/pause`, `/resume`, `/clean`, `/test`, `/jobs/:jobId/retry`; `DELETE /queues/:queueName/jobs/:jobId/remove` |
+> | Rides | `POST /rides/estimate`, `/rides` (customer); `GET /rides`, `/rides/:id`, `POST /rides/:id/cancel` (customer or driver); `GET /rides/available`, `POST /rides/:id/accept`, `/arriving`, `/arrived`, `/start`, `/complete` (approved driver) |
+> | Deliveries | `POST /delivery/estimate`, `/delivery`, `/delivery/:id/pin` (customer); `GET /delivery`, `/delivery/:id`, `/delivery/:id/tracking`, `POST /delivery/:id/cancel` (customer or driver); `GET /delivery/available`, `POST /delivery/:id/accept`, `/pickup`, `/transit`, `/location`, `/deliver` (approved driver); see [Delivery Endpoints](#delivery-endpoints) |
+> | Admin (admin) | `GET /admin/stats`; drivers, customers, rides, deliveries, payments; see [Admin Endpoints](#admin-endpoints) |
+> | Placeholders | `GET /users`, `/payments` return `status: planned` |
+> | Outside `/api/v1` | `GET /health`, `/health/readiness`, `/health/liveness`; Bull Board at `/admin/queues` |
+>
+> Differences from the examples below: phone verification is `POST /auth/verify-phone` (not `/auth/verify-otp`), the current user is `GET /auth/profile` (not `/auth/me`), and rides and deliveries are separate resources rather than a unified `/orders`. Request/response shapes in the planned sections may change. Progress: [progress.md](./progress.md).
+
 ## Base Information
 
 - **Base URL**: `https://api.ridedeliva.com/api/v1`
@@ -572,39 +587,128 @@ GET /location/places?query=restaurant&lat=6.5244&lng=3.3792&radius=1000
 ```
 **Headers:** `Authorization: Bearer {token}`
 
+## Delivery Endpoints
+
+**Implemented.** Source: `backend/src/modules/delivery`. Mounted at `/api/v1/delivery` (singular). All amounts are Naira.
+
+**Lifecycle.** `REQUESTED` → `accept` → `ACCEPTED` → `pickup` → `PICKED_UP` → `transit` → `IN_TRANSIT` → `deliver` (with PIN) → `DELIVERED`. `deliver` also works straight from `PICKED_UP`. A customer can cancel while `REQUESTED` or `ACCEPTED`; a driver only while `ACCEPTED` (once the driver holds the package, cancellation goes through support). `DRIVER_ASSIGNED` is reserved for future admin dispatch.
+
+**Proof of delivery.** Booking generates a 4-digit recipient PIN, stores only a bcrypt hash, texts it to the recipient (SMS queue), and returns it once to the sender in the booking response. The driver must send it to `deliver`. Each attempt is counted before the PIN is checked; after 5 wrong attempts the delivery is locked until the sender issues a new PIN (`POST /:id/pin`, which resets the count).
+
+**Limits.** At most 3 active deliveries per customer (409 beyond that). Booking, estimate, PIN reissue and `deliver` share the per-user booking rate limit (10 per 10 minutes).
+
+### Estimate / Book
+```http
+POST /delivery/estimate
+POST /delivery
+```
+**Headers:** `Authorization: Bearer {token}` (verified customer)
+
+```json
+{
+  "pickup": { "latitude": 6.4474, "longitude": 3.4739, "address": "1 Admiralty Way, Lekki" },
+  "destination": { "latitude": 6.6018, "longitude": 3.3515, "address": "5 Allen Avenue, Ikeja" },
+  "deliveryType": "STANDARD",
+  "package": { "description": "Box of books", "weightKg": 8, "size": "MEDIUM" },
+  "recipient": { "name": "Chi Eze", "phoneNumber": "08031234567" },
+  "sender": { "name": "Ada Obi", "phoneNumber": "+2348123456789" },
+  "specialInstructions": "Call on arrival",
+  "scheduledPickupAt": "2026-11-24T09:00:00Z"
+}
+```
+- `estimate` takes only `pickup`, `destination`, `deliveryType`, `package`.
+- `deliveryType`: `STANDARD` (default), `EXPRESS` (×1.5), `FRAGILE` (×1.3), `SCHEDULED` (requires `scheduledPickupAt`, forbidden otherwise).
+- `package.weightKg`: 0.1–30. `sender` defaults to the caller. Both ends must be inside the Lagos service area; distance at most 100 km.
+- Fee: 600 base + 100/km + 10/min + 50/kg above 5 kg, times the type multiplier, minimum 700. Distance and time-of-day traffic come from the rides fare model.
+
+**Book response (201):** `{ delivery, estimate, deliveryPin }`. `estimate` contains `fee`, `distanceKm`, `durationMinutes` and a `breakdown`.
+
+### Read
+| Endpoint | Who | Notes |
+| --- | --- | --- |
+| `GET /delivery?page=&limit=&status=` | customer or driver | Own history, newest first |
+| `GET /delivery/:id` | customer, assigned driver, admin | 404 for anyone else |
+| `GET /delivery/:id/tracking` | same | `{ deliveryId, status, points: [{ latitude, longitude, status, timestamp }] }` |
+| `GET /delivery/available` | approved driver | Open, unscheduled requests; no sender or recipient details until accepted |
+
+### Driver actions
+| Endpoint | Body | From status |
+| --- | --- | --- |
+| `POST /delivery/:id/accept` | none | `REQUESTED` (needs an active vehicle; 409 if another driver won) |
+| `POST /delivery/:id/pickup` | none | `ACCEPTED` |
+| `POST /delivery/:id/transit` | none | `PICKED_UP` |
+| `POST /delivery/:id/location` | `{ latitude, longitude }` | `ACCEPTED`, `PICKED_UP`, `IN_TRANSIT` |
+| `POST /delivery/:id/deliver` | `{ pin, actualDistance?, actualDuration? }` | `PICKED_UP`, `IN_TRANSIT`. Wrong PIN: 400 with attempts left. Locked: 409 |
+
+### Customer actions
+| Endpoint | Body | Notes |
+| --- | --- | --- |
+| `POST /delivery/:id/cancel` | `{ reason? }` | Also used by drivers, see lifecycle |
+| `POST /delivery/:id/pin` | none | Issues and texts a new PIN; returns `{ deliveryPin }` |
+
 ## Admin Endpoints
 
-### Get System Stats
+**Implemented.** Source: `backend/src/modules/admin`. Used by the admin dashboard (`admin/`).
+
+Every route requires `Authorization: Bearer {token}` for a user with an `AdminProfile` (`ADMIN` or `SUPER_ADMIN`). Anyone else gets `403`. List endpoints take `page` (default 1) and `limit` (default 20, max 100) and return the standard [pagination](#pagination) `meta`. `:id` parameters must be UUIDs. Date filters `from`/`to` are ISO dates, and `to` includes that whole day. Monetary values are strings (Prisma `Decimal`) in NGN.
+
+### Overview
 ```http
 GET /admin/stats
 ```
-**Headers:** `Authorization: Bearer {admin-token}`
+Returns customer, driver, ride and delivery counts (totals, today, active, by status), revenue (`total`, `today`, platform `commission`), a 7-day `trend` (`date`, `rides`, `deliveries`, `revenue`) and up to 5 oldest `pendingDrivers`.
 
-### Get All Users
+### Drivers
 ```http
-GET /admin/users?page=1&limit=50&type=all&status=all
+GET   /admin/drivers?status=PENDING&search=ada&page=1&limit=20
+GET   /admin/drivers/:id
+PATCH /admin/drivers/:id/status
 ```
-**Headers:** `Authorization: Bearer {admin-token}`
+- `status`: `PENDING | APPROVED | REJECTED | SUSPENDED | INACTIVE`. `search` matches name, phone, email or licence number.
+- Detail includes vehicles, wallet, last location, documents, payout account, earnings totals (`gross`, `commission`, `net`), the 10 latest rides and deliveries, and the 10 latest reviews.
+- Status change body: `{ "status": "APPROVED" | "REJECTED" | "SUSPENDED" | "INACTIVE", "reason": "..." }`. `reason` is required for every status except `APPROVED`.
 
-### Verify Driver
+Allowed transitions (anything else returns `409`):
+
+| To | From |
+| --- | --- |
+| `APPROVED` | `PENDING`, `REJECTED`, `SUSPENDED`, `INACTIVE` |
+| `REJECTED` | `PENDING` |
+| `SUSPENDED` | `APPROVED` |
+| `INACTIVE` | `APPROVED`, `SUSPENDED` |
+
+Any status other than `APPROVED` takes the driver offline. The driver receives a `SYSTEM_ALERT` notification carrying the reason.
+
+### Customers
 ```http
-POST /admin/drivers/:driverId/verify
+GET /admin/customers?search=ada&active=false
+GET /admin/customers/:id
 ```
-**Headers:** `Authorization: Bearer {admin-token}`
+Detail includes saved addresses, wallet with the 10 latest transactions, the 10 latest rides and deliveries, and `totalSpent` (completed payments).
 
-**Request Body:**
-```json
-{
-  "status": "approved", // approved, rejected
-  "notes": "All documents verified"
-}
-```
-
-### Get Platform Analytics
+### Block / unblock a user
 ```http
-GET /admin/analytics?period=7d&metrics=rides,revenue,users
+PATCH /admin/users/:id/active
 ```
-**Headers:** `Authorization: Bearer {admin-token}`
+`:id` is the **user** id (works for customers and drivers). Body: `{ "isActive": false, "reason": "..." }`. Blocking revokes all of the user's sessions, so existing tokens stop working, and takes a driver offline. Admins cannot block themselves (`400`) or other admins (`403`).
+
+### Rides and deliveries
+```http
+GET  /admin/rides?status=IN_PROGRESS&search=RD2026&from=2026-11-01&to=2026-11-23
+GET  /admin/rides/:id
+POST /admin/rides/:id/cancel          { "reason": "Customer called support" }
+
+GET  /admin/deliveries?status=IN_TRANSIT&search=DL2026&from=...&to=...
+GET  /admin/deliveries/:id
+POST /admin/deliveries/:id/cancel     { "reason": "..." }
+```
+`search` matches the ride or delivery code, or the customer's or driver's name or phone. Cancel works only on active trips (otherwise `409`), requires a reason, records `Cancelled by admin: <reason>`, and frees the driver.
+
+### Payments
+```http
+GET /admin/payments?status=COMPLETED&method=CARD&from=...&to=...
+```
+`status`: `PENDING | PROCESSING | COMPLETED | FAILED | REFUNDED`; `method`: `WALLET | CARD | BANK_TRANSFER | CASH`. `meta.summary` holds `{ count, amount }` per status for the filtered set.
 
 ## WebSocket Events
 

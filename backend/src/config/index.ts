@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import path from 'path';
+import Joi from 'joi';
 
 // Load environment variables
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -77,6 +78,32 @@ export const config = {
     paystack: {
       publicKey: process.env.PAYSTACK_PUBLIC_KEY,
       secretKey: process.env.PAYSTACK_SECRET_KEY,
+      baseUrl: process.env.PAYSTACK_BASE_URL || 'https://api.paystack.co',
+      // Where Paystack checkout redirects the customer afterwards (app deep link or web page).
+      callbackUrl: process.env.PAYSTACK_CALLBACK_URL,
+      // Paystack requires an email; customers without one get <userId>@<this domain>.
+      fallbackEmailDomain: process.env.PAYSTACK_FALLBACK_EMAIL_DOMAIN || 'customers.ridedeliva.app',
+      // Optional override; otherwise looked up by name in Paystack's bank list.
+      momoPsbBankCode: process.env.PAYSTACK_MOMO_PSB_BANK_CODE,
+    },
+    // MTN MoMo Open API, Collections product (MoMo PSB in Nigeria). Sandbox defaults; the
+    // production base URL and target environment come from the MoMo developer portal.
+    momo: {
+      baseUrl: process.env.MOMO_BASE_URL || 'https://sandbox.momodeveloper.mtn.com',
+      targetEnvironment: process.env.MOMO_TARGET_ENVIRONMENT || 'sandbox',
+      subscriptionKey: process.env.MOMO_COLLECTION_SUBSCRIPTION_KEY,
+      apiUser: process.env.MOMO_API_USER,
+      apiKey: process.env.MOMO_API_KEY,
+      // The sandbox only accepts EUR.
+      currency: process.env.MOMO_CURRENCY || ((process.env.MOMO_TARGET_ENVIRONMENT || 'sandbox') === 'sandbox' ? 'EUR' : 'NGN'),
+      // MoMo callbacks are unsigned: this secret goes in the callback path, and every
+      // callback is re-checked against the status API before anything is settled.
+      callbackSecret: process.env.MOMO_CALLBACK_SECRET,
+      // Optional allowlist of MoMo callback source IPs (comma-separated). Requires correct
+      // `trust proxy` settings when behind a load balancer.
+      callbackIps: (process.env.MOMO_CALLBACK_IPS || '').split(',').map((ip) => ip.trim()).filter(Boolean),
+      // How long a customer has to approve the prompt before we let them retry.
+      requestTimeoutMinutes: parseInt(process.env.MOMO_REQUEST_TIMEOUT_MINUTES || '5'),
     },
     aws: {
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
@@ -84,6 +111,16 @@ export const config = {
       region: process.env.AWS_REGION || 'us-east-1',
       s3Bucket: process.env.AWS_S3_BUCKET,
     },
+  },
+
+  // Payments
+  payments: {
+    currency: 'NGN',
+    // Public HTTPS base of this API, used to build provider callback URLs.
+    publicBaseUrl: process.env.PUBLIC_API_URL,
+    // Weekly driver payouts (Monday 06:00 Lagos time by default).
+    payoutCron: process.env.PAYOUT_CRON || '0 6 * * 1',
+    timezone: 'Africa/Lagos',
   },
 
   // Security
@@ -144,16 +181,40 @@ export const config = {
 
 // Validate required environment variables
 export const validateConfig = (): void => {
-  const requiredVars = [
-    'DATABASE_URL',
-    'JWT_SECRET',
-    'REDIS_URL',
-  ];
+  const schema = Joi.object({
+    NODE_ENV: Joi.string().valid('development', 'test', 'production').default('development'),
+    PORT: Joi.number().integer().min(1).max(65535).default(3000),
+    DATABASE_URL: Joi.string().uri({ scheme: ['postgresql', 'postgres'] }).required(),
+    REDIS_URL: Joi.string().uri({ scheme: ['redis', 'rediss'] }).required(),
+    JWT_SECRET: Joi.string().min(32).required(),
+    JWT_EXPIRES_IN: Joi.string().min(1).default('7d'),
+    JWT_REFRESH_EXPIRES_IN: Joi.string().min(1).default('30d'),
+    BCRYPT_SALT_ROUNDS: Joi.number().integer().min(4).max(31).default(12),
+    RATE_LIMIT_WINDOW_MS: Joi.number().integer().positive().default(900000),
+    RATE_LIMIT_MAX_REQUESTS: Joi.number().integer().positive().default(100),
+  }).unknown(true);
 
-  const missingVars = requiredVars.filter(varName => !process.env[varName]);
+  const { error } = schema.validate(process.env, {
+    abortEarly: false,
+    allowUnknown: true,
+  });
 
-  if (missingVars.length > 0) {
-    throw new Error(`Missing required environment variables: ${missingVars.join(', ')}`);
+  if (error) {
+    const details = error.details.map(detail => detail.message).join('; ');
+    throw new Error(`Invalid environment configuration: ${details}`);
+  }
+
+  if (config.app.env === 'production') {
+    const unsafeSecrets = [
+      'dev-jwt-secret-change-this-in-production',
+      'ride-deliva-super-secret-jwt-key-change-this-in-production',
+    ];
+    if (unsafeSecrets.includes(config.jwt.secret)) {
+      throw new Error('Invalid environment configuration: JWT_SECRET must be replaced in production');
+    }
+    if (!process.env.ENCRYPTION_KEY || process.env.ENCRYPTION_KEY.length < 32) {
+      throw new Error('Invalid environment configuration: ENCRYPTION_KEY must contain at least 32 characters in production');
+    }
   }
 
   // Warn about disabled services

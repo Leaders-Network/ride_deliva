@@ -1,6 +1,6 @@
 # Ride Deliva Backend - Development Setup Guide
 
-*Updated: August 31, 2026*
+*Updated: November 2, 2026*
 
 ## 🚀 Quick Start
 
@@ -27,40 +27,46 @@ redis-server --version  # Redis 6+
 
 ### 1. Install Dependencies
 
+The repo is an npm workspace (`backend` is the workspace), so install from the **repository root**. The admin web app has its own dependencies.
+
 ```bash
-cd backend
-npm install
+npm install                  # root + backend
+(cd admin && npm install)    # admin dashboard
 ```
 
 ### 2. Environment Configuration
 
 Copy and configure environment variables:
 
+The template lives at the repository root; the backend reads `backend/.env`:
+
 ```bash
-cp .env.example .env
-# Edit .env with your settings
+cp .env.example backend/.env
+# Edit backend/.env with your settings
 ```
 
-**Critical Environment Variables:**
+**Critical Environment Variables** (values match the Docker Compose services, which publish Postgres on **5433** and Redis on **6380**):
 ```bash
 # Database (Required)
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/ride_deliva?schema=public"
-POSTGRES_HOST=localhost
-POSTGRES_PORT=5432
+DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5433/ride_deliva"
+POSTGRES_HOST=127.0.0.1
+POSTGRES_PORT=5433
 POSTGRES_DB=ride_deliva
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=postgres
 
-# Redis (Required)  
-REDIS_URL="redis://localhost:6379"
-REDIS_HOST=localhost
-REDIS_PORT=6379
+# Redis (Required). REDIS_URL takes precedence over REDIS_HOST/PORT.
+REDIS_URL="redis://127.0.0.1:6380"
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6380
 
 # Application (Required)
 NODE_ENV=development
 PORT=3000
 JWT_SECRET=your-super-secret-jwt-key-here
 ```
+
+> **Windows:** use `127.0.0.1`, not `localhost`. Windows resolves `localhost` to IPv6 (`::1`) first, and Docker Desktop's `::1` port forwarding stalls intermittently, which shows up as "Command timed out" (Redis) or "Can't reach database server" (Prisma) at startup.
 
 **External Services (Optional for Development):**
 ```bash
@@ -76,38 +82,11 @@ AWS_SECRET_ACCESS_KEY=placeholder-key
 
 #### Option A: Docker (Recommended)
 
+The repository root already contains a `docker-compose.yml` (PostGIS 15-3.4 and Redis 7, with the SQL in `backend/database/init`). From the repository root:
+
 ```bash
-# Create docker-compose.yml in backend/ directory
-cat > docker-compose.yml << EOF
-version: '3.8'
-services:
-  postgres:
-    image: postgis/postgis:15-3.3
-    environment:
-      POSTGRES_DB: ride_deliva
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./database/init:/docker-entrypoint-initdb.d
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    command: redis-server --appendonly yes
-    volumes:
-      - redis_data:/data
-
-volumes:
-  postgres_data:
-  redis_data:
-EOF
-
-# Start services
-docker-compose up -d
+npm run docker:up      # or: docker-compose up -d
+docker-compose ps      # both containers should report healthy
 ```
 
 #### Option B: Local Installation
@@ -133,20 +112,35 @@ choco install redis-64
 
 ```bash
 # Generate Prisma client
-npm run generate
+npm run db:generate
 
 # Run database migrations
-npm run migrate
+npm run db:migrate
 
 # Seed database with test data
-npm run seed
+npm run db:seed
 ```
+
+> ⚠️ With `NODE_ENV=development`, **`db:seed` deletes every row in the target database first**. Only point it at a local or disposable database.
+
+The seed creates the admin, sample customers and drivers, plus the admin-dashboard demo set (`src/database/demo-data.ts`): 24 customers, 15 drivers in mixed statuses (4 pending approval), and two weeks of rides and deliveries with payments, earnings and reviews. It is deterministic, so every run produces the same numbers.
+
+| Account | Phone | Password |
+| --- | --- | --- |
+| Admin (super admin) | `+2348012345678` | `admin123!@#` |
+| Customer | `+2348123456789` | `customer123` |
+| Driver | `+2348098765432` | `driver123` |
+
+Login is by phone number + password.
 
 **Verify Database Setup:**
 ```bash
 # Open Prisma Studio to inspect data
-npm run studio
+npm run db:studio
 # Visit http://localhost:5555
+
+# Optional: validate extensions, functions and indexes
+npm run db:validate
 ```
 
 ## 🏃‍♂️ Running the Application
@@ -158,6 +152,17 @@ npm run dev
 # Server starts on http://localhost:3000
 # Hot reload enabled with tsx watch
 ```
+
+### Admin Dashboard
+
+From the repository root:
+
+```bash
+npm run dev:dashboard   # API on :3000 + admin UI on :3001 (concurrently)
+npm run dev:admin       # admin UI only
+```
+
+Open http://localhost:3001 and sign in with the seeded admin. Vite proxies `/api` to `http://localhost:3000` (override with `BACKEND_URL`), so no CORS setup is needed in development. If the API is down, the login page says "Cannot reach the API server". See [admin/README.md](../admin/README.md).
 
 ### Production Build
 
@@ -175,10 +180,14 @@ npm run start
 npm run dev          # Development server with hot reload
 npm run build        # TypeScript compilation
 npm run start        # Production server
-npm run migrate      # Database migrations
-npm run seed         # Seed database
-npm run generate     # Generate Prisma client
-npm run studio       # Prisma Studio GUI
+npm run typecheck    # tsc --noEmit (currently 0 errors)
+npm test             # Unit tests (11 suites, 122 tests; use --runInBand, see testing.md)
+npm run test:integration  # *.integration.test.ts; needs PostgreSQL and Redis running
+npm run db:generate  # Generate Prisma client
+npm run db:migrate   # Create/apply dev migrations (db:migrate:prod to deploy)
+npm run db:seed      # Seed database
+npm run db:validate  # Check extensions, functions, unique indexes
+npm run db:studio    # Prisma Studio GUI
 npm run lint         # ESLint checking
 npm run lint:fix     # Auto-fix ESLint issues
 npm run format       # Prettier formatting
@@ -189,37 +198,31 @@ npm run format       # Prettier formatting
 ### Bull Board - Queue Monitoring
 - **URL**: http://localhost:3000/admin/queues
 - **Purpose**: Monitor background job queues
-- **Queues Available**: EMAIL, SMS, NOTIFICATION, RIDE, DELIVERY, PAYMENT, ANALYTICS, WEBHOOK
+- **Queues Available**: sms, email, notification, ride, payment, delivery
+- **Access**: requires an admin or super-admin JWT (Authorization header or `?token=`)
 
 ### Prisma Studio - Database GUI
 ```bash
-npm run studio
+npm run db:studio
 # Opens http://localhost:5555
 ```
 
 ### Health Check Endpoint
 ```bash
-curl http://localhost:3000/api/v1/health
-# Should return server status and database connectivity
+curl http://localhost:3000/health
+# Returns status plus PostgreSQL and Redis checks; also /health/readiness and /health/liveness
 ```
 
 ## 🧪 Testing the Setup
 
 ### 1. Health Check
 ```bash
-curl -X GET http://localhost:3000/api/v1/health
+curl -X GET http://localhost:3000/health
 ```
 
-Expected response:
-```json
-{
-  "status": "ok",
-  "timestamp": "2026-08-31T...",
-  "uptime": "...",
-  "database": "connected",
-  "redis": "connected"
-}
-```
+Expected: HTTP 200 with `"status": "healthy"`. The endpoint returns 503 if PostgreSQL or Redis is unreachable.
+
+`GET /health/readiness` returns `{"ready": true}` and `GET /health/liveness` returns `{"alive": true}`.
 
 ### 2. Authentication Test
 ```bash
@@ -235,25 +238,27 @@ curl -X POST http://localhost:3000/api/v1/auth/register \
 
 ### 4. Queue System Test  
 - Visit http://localhost:3000/admin/queues
-- Should see Bull Board dashboard with 8 queue types
+- Sign in with an admin token; you should see Bull Board with 6 queues (sms, email, notification, ride, payment, delivery)
 
 ## 📊 Current Implementation Status
 
 ### ✅ Working Features
-- **Authentication System**: Registration, login, JWT tokens
-- **Database**: All 18 models with relationships and seed data
-- **Real-time**: Socket.IO WebSocket connections
-- **Queue System**: BullMQ with Bull Board monitoring
-- **Health Monitoring**: System status endpoints
-- **TypeScript**: 85% compliance (113 minor errors remaining)
+- **Authentication System**: Registration, login, OTP, refresh tokens, sessions
+- **Database**: 20 Prisma models, migration and seed data verified
+- **Real-time**: Socket.IO server and management endpoints
+- **Queue System**: 6 BullMQ queues with workers and authenticated Bull Board
+- **Health Monitoring**: Dependency-aware health, readiness, liveness
+- **Rides API**: booking, history, driver lifecycle (not yet exercised against a live database)
+- **Admin API + dashboard**: drivers, customers, rides, deliveries, payments; verified against live local Postgres and Redis
+- **TypeScript**: 0 compiler errors; production build and startup verified; CI on every PR
 
 ### 🚧 In Progress
-- **API Endpoints**: User management, rides, deliveries, payments
-- **TypeScript Cleanup**: Remaining 113 type errors
-- **External Integrations**: Google Maps, FCM, AWS S3
+- **Integration tests**: queue and socket suites are now picked up by `test:integration` (its file pattern previously matched nothing) but have not yet completed a run
+- **External Integrations**: Google Maps, FCM, AWS S3, payment gateway, Twilio/SMTP credentials
 
 ### ⏳ Planned
-- **Comprehensive Testing**: Unit + integration tests
+- **API Endpoints**: driver onboarding, deliveries, payments/wallet, notifications (`users`, `delivery`, `payments` are mounted placeholders)
+- **Comprehensive Testing**: integration tests in CI
 - **Performance Optimization**: Query optimization, caching
 - **Production Deployment**: Docker + CI/CD
 
@@ -264,7 +269,7 @@ curl -X POST http://localhost:3000/api/v1/auth/register \
 **1. "Cannot find module" errors**
 ```bash
 # Regenerate Prisma client
-npm run generate
+npm run db:generate
 ```
 
 **2. Database connection failed**
@@ -272,20 +277,26 @@ npm run generate
 # Check PostgreSQL is running
 docker-compose ps  # If using Docker
 # OR
-pg_isready -h localhost -p 5432  # If local install
+pg_isready -h 127.0.0.1 -p 5433  # Docker Compose port
 ```
+- On Windows, use `127.0.0.1` rather than `localhost` (see the note under Environment Configuration).
+- "tenant/user ... not found" from a Supabase URL means that Supabase project is paused or deleted; point `DATABASE_URL` at the local container instead.
 
-**3. Redis connection failed**
+**3. Redis connection failed / startup hangs**
 ```bash
-# Check Redis is running
-redis-cli ping  # Should return "PONG"
+docker exec ride-deliva-redis redis-cli ping  # Should return "PONG"
 ```
+- The startup log names the failing client, e.g. `Failed to connect to Redis (queue client, status=connecting)`.
+- If startup prints nothing after `tsx watch src/app.ts`, check `backend/logs/exceptions.log`: crashes during module loading are only written there.
+
+**3b. `Cannot find module 'bullmq'` from `@bull-board`**
+
+`@bull-board` 9.x requires `bullmq` 5.56 or newer. If the backend pins an older `bullmq`, npm can't hoist it next to `@bull-board` and the app crashes on startup. Keep `bullmq` in `backend/package.json` within `@bull-board`'s peer range.
 
 **4. TypeScript compilation errors**
 ```bash
-# Check current error count
-npx tsc --noEmit
-# Current target: 113 errors → 0 errors
+# Check for type errors (expected: no output)
+npm run typecheck
 ```
 
 **5. Port 3000 already in use**
@@ -301,7 +312,7 @@ PORT=3001
 rm -rf node_modules
 rm -rf src/generated
 npm install
-npm run generate
+npm run db:generate
 ```
 
 **Module Resolution Problems:**
@@ -314,7 +325,7 @@ npm run generate
 - **Module System**: CommonJS (for compatibility)
 - **Target**: ES2020
 - **Strict Mode**: Enabled
-- **Current Status**: 85% compliant (113/182 errors fixed)
+- **Current Status**: 0 errors (`npm run typecheck`)
 
 ### Prisma Configuration  
 - **Version**: 5.22.0 (downgraded from 7.x for stability)
@@ -338,10 +349,8 @@ npm run generate
 
 ## 🎯 Next Steps
 
-1. **Complete TypeScript cleanup** (113 errors → 0)
-2. **Implement remaining API endpoints** (8 modules)  
+1. **Driver onboarding API** (documents, vehicle, availability, location), so drivers can apply and admins can approve them through the API
+2. **Delivery and payment/wallet APIs** (see docs/progress.md)
 3. **Connect Flutter mobile apps** (Socket.IO + REST)
-4. **Add comprehensive testing** (Jest setup ready)
+4. **Run integration suites in CI** with Postgres and Redis service containers
 5. **Production deployment** (Docker + CI/CD)
-
-The backend foundation is solid and ready for rapid feature development!

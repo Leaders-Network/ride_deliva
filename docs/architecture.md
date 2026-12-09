@@ -1,5 +1,7 @@
 # Ride Deliva Platform Architecture
 
+> **Status note (November 2, 2026):** this document mixes the current design with target design. The code differs in these ways: rides and deliveries are separate Prisma models (`Ride`, `Delivery`), not a single `Orders` table; only the `auth`, `socket`, and `queue` modules (plus health) are mounted; `users`, `rides`, `delivery`, `payments`, and `webhooks` are not yet routed. Swagger/OpenAPI, Nginx, Prometheus/Grafana, ELK, and Kubernetes are not set up. The authoritative schema is `backend/prisma/schema.prisma` (20 models). See [progress.md](./progress.md).
+
 ## Overview
 Ride Deliva is a comprehensive mobility and logistics platform consisting of a Node.js backend API and Flutter mobile applications for customers and drivers.
 
@@ -70,7 +72,9 @@ Ride Deliva is a comprehensive mobility and logistics platform consisting of a N
 
 ## Database Schema
 
-### Core Entities
+> Illustrative sketch only. The implemented schema (Prisma, camelCase fields) has `User`, `CustomerProfile`, `DriverProfile`, `AdminProfile`, `Session`, `VerificationCode`, `Address`, `DriverLocation`, `Vehicle`, `Ride`, `RideTrackingPoint`, `Delivery`, `DeliveryTrackingPoint`, `Wallet`, `Transaction`, `Payment`, `Review`, `DriverEarning`, `Notification`, and `SupportTicket`. Money is stored in naira in Prisma and carried as integer kobo through queues.
+
+### Core Entities (conceptual)
 ```sql
 -- Users (customers and drivers)
 Users {
@@ -134,14 +138,16 @@ Locations {
 ### Modular Structure
 ```
 backend/src/
-├── modules/
-│   ├── auth/           # Authentication & authorization
-│   ├── users/          # User management
-│   ├── orders/         # Order management (rides/deliveries)
-│   ├── drivers/        # Driver-specific functionality
-│   ├── payments/       # Payment processing
-│   ├── notifications/  # Push notifications & SMS
-│   └── tracking/       # Real-time location tracking
+├── modules/            # each: routes.ts → controllers/ → services/, Joi validators/
+│   ├── auth/           # Authentication, sessions, profile
+│   ├── rides/          # Fare estimate, booking, driver lifecycle (state machine as data)
+│   ├── admin/          # Admin-only API behind authenticateAdmin (dashboard backend)
+│   ├── socket/         # Socket.IO management endpoints
+│   ├── queue/          # Queue administration
+│   ├── users/          # (placeholder) addresses, driver onboarding
+│   ├── delivery/       # (placeholder) delivery API
+│   ├── payments/       # (placeholder) wallet and payments
+│   └── webhooks/       # Stripe webhook (unmounted)
 ├── shared/
 │   ├── middleware/     # Common middleware
 │   ├── services/       # Shared services
@@ -155,7 +161,12 @@ backend/src/
     └── logger.ts       # Logging configuration
 ```
 
+### Admin Dashboard
+`admin/` is a separate React + Vite single-page app (not part of the npm workspace). It talks only to `/api/v1/admin/*` and `/api/v1/auth/*`. In development Vite proxies `/api` to the backend; for a deployed build set `VITE_API_URL` and add the dashboard origin to `CORS_ORIGIN`. Access is enforced server-side by `authenticateAdmin`; the client-side admin check only gives a clearer login error. Admin responses allow-list user columns (no password hashes leave the API).
+
 ### Job Queue System (BullMQ)
+Six queues are initialized at startup with workers; Bull Board is served at `/admin/queues` for admins. Payment gateway and push notification providers are mocked.
+
 - **SMS Queue**: OTP sending, notifications
 - **Email Queue**: Promotional emails, receipts
 - **Notification Queue**: Push notifications
@@ -216,6 +227,7 @@ Splash → Onboarding → Auth → Permissions → Home → Ride Booking → Tra
 ## Real-time Features
 
 ### WebSocket Events
+> Names below are the target design. The implemented events are defined in `SOCKET_EVENTS` (`backend/src/shared/constants`): driver online/offline/location update and ride requested/accepted/cancelled/started/completed/location update.
 ```javascript
 // Customer events
 'ride:requested'
