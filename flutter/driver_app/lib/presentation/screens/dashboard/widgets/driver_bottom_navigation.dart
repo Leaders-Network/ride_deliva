@@ -1,5 +1,6 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
 
 class DriverBottomNavigation extends StatelessWidget {
   final int currentIndex;
@@ -11,106 +12,110 @@ class DriverBottomNavigation extends StatelessWidget {
     required this.onTap,
   });
 
+  static const _navy = Color(0xFF071A35);
+  static const _active = Color(0xFF8FB8FF);
+
   @override
   Widget build(BuildContext context) {
-    final items = [
-      const BottomNavItem(
-        icon: Icons.dashboard_outlined,
-        activeIcon: Icons.dashboard,
+    const items = [
+      BottomNavItem(
+        icon: Icons.home_outlined,
+        activeIcon: Icons.home_rounded,
         label: 'Dashboard',
       ),
-      const BottomNavItem(
-        icon: Icons.route_outlined,
-        activeIcon: Icons.route,
+      BottomNavItem(
+        icon: Icons.location_on_outlined,
+        activeIcon: Icons.location_on_rounded,
         label: 'Trips',
       ),
-      const BottomNavItem(
-        icon: Icons.analytics_outlined,
-        activeIcon: Icons.analytics,
-        label: 'Earnings',
+      BottomNavItem(
+        icon: Icons.account_balance_wallet_outlined,
+        activeIcon: Icons.account_balance_wallet_rounded,
+        label: 'Wallet',
       ),
-      const BottomNavItem(
-        icon: Icons.person_outline,
-        activeIcon: Icons.person,
+      BottomNavItem(
+        icon: Icons.trending_up_rounded,
+        activeIcon: Icons.trending_up_rounded,
+        label: 'Activity',
+      ),
+      BottomNavItem(
+        icon: Icons.person_outline_rounded,
+        activeIcon: Icons.person_rounded,
         label: 'Profile',
       ),
     ];
 
-    return Container(
-      height: 80,
-      decoration: BoxDecoration(
-        color: AppColors.backgroundCard,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(24),
-          topRight: Radius.circular(24),
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          decoration: BoxDecoration(
+            color: _navy.withValues(alpha: 0.95),
+            border: Border(
+              top: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: 64,
+              child: Row(
+                children: [
+                  for (var index = 0; index < items.length; index++)
+                    Expanded(
+                      child: _NavItemButton(
+                        item: items[index],
+                        selected: currentIndex == index,
+                        onTap: () => onTap(index),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 20,
-            offset: const Offset(0, -4),
+      ),
+    );
+  }
+}
+
+class _NavItemButton extends StatelessWidget {
+  final BottomNavItem item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _NavItemButton({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? DriverBottomNavigation._active : Colors.white70;
+    return InkWell(
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            selected ? item.activeIcon : item.icon,
+            color: color,
+            size: 20,
+          ),
+          const SizedBox(height: 3),
+          Text(
+            item.label,
+            maxLines: 1,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              height: 1.3,
+              fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+            ),
           ),
         ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: items.asMap().entries.map((entry) {
-              final index = entry.key;
-              final item = entry.value;
-              final isSelected = currentIndex == index;
-
-              return GestureDetector(
-                onTap: () => onTap(index),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected 
-                        ? AppColors.primaryGreen.withValues(alpha: 0.1)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 200),
-                        child: Icon(
-                          isSelected ? item.activeIcon : item.icon,
-                          key: ValueKey(isSelected),
-                          color: isSelected 
-                              ? AppColors.primaryGreen 
-                              : AppColors.textTertiary,
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.label,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: isSelected 
-                              ? FontWeight.w600 
-                              : FontWeight.w400,
-                          color: isSelected 
-                              ? AppColors.primaryGreen 
-                              : AppColors.textTertiary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
       ),
     );
   }
